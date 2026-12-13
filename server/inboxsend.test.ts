@@ -391,3 +391,25 @@ test('a failed restore leaves a cancelled send cancelled', async () => {
   assert.equal(sent.length, before);
   assert.equal(out.readOut(null).items.find((i) => i.id === key)?.state, 'cancelled');
 });
+
+test('retrying a failed cancel saves it before reporting success, even across a restart', async () => {
+  const key = 'cancel-retry';
+  const id = await thread(key);
+  const before = sent.length;
+  await out.createSend(null, { key, kind: 'reply', thread: id, body: { text: 'Keep this draft.' }, sendAt: now + 60_000 });
+  const tmp = path.join(dir, 'data', `inbox-out.json.${process.pid}.tmp`);
+  fs.mkdirSync(tmp);
+  try {
+    assert.equal((await api('POST', `/api/inbox/outbox/${key}/cancel`)).status, 400);
+  } finally {
+    fs.rmdirSync(tmp);
+  }
+  const retry = await api('POST', `/api/inbox/outbox/${key}/cancel`);
+  assert.equal(retry.status, 200);
+  assert.equal(retry.body.item.state, 'cancelled');
+  out.resetOutboxCache();
+  now += 60_000;
+  await out.tickOut(null);
+  assert.equal(sent.length, before, 'a send confirmed cancelled must not go out after restart');
+  assert.equal(inbox.findThread(null, id)?.draft?.text, 'Keep this draft.');
+});
