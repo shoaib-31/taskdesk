@@ -141,6 +141,7 @@ import {
   DATA_DIR,
   getEvents,
   getTask,
+  hasOpenCard,
   isPersonMessage,
   listTasks,
   patchEvent,
@@ -6448,7 +6449,8 @@ export async function orchestrate(taskId: string, situation: 'ask' | 'done' | 's
       // A plain reply that waits for the person's decision gets a card: the agent puts the question on one (once in a
       // row; when it stops with plain text again, the task just waits). Not in the messenger chat: there the plain
       // question already is the message (whatsappNote) and the person answers by writing; a card would send it twice.
-      if (decision.action === 'escalate' && decision.card && situation === 'stop' && task.channel !== 'whatsapp' && !openAsks(taskId).length && !nudgedLast(taskId)) {
+      // A proposal made by Dreamshift also counts as a card, even though the agent cannot answer it via openAsks.
+      if (decision.action === 'escalate' && decision.card && situation === 'stop' && task.channel !== 'whatsapp' && !hasOpenCard(taskId) && !nudgedLast(taskId)) {
         const message = cardNudge(ownerName(task));
         addEvent(taskId, { kind: 'orchestrator', action: 'continue', text: message, reason: `${decision.reason} The agent puts its question on a card.`.trim() });
         updateTask(taskId, { autoTurns: task.autoTurns + 1 });

@@ -23,6 +23,8 @@ Codex reports errors and exhausted workspace credits via JSONL. Its process can 
 
 An `ask_user` card the orchestrator was still deciding on (`deciding`, `server/tools.ts`) lost that decision with the old service: `recover()` gives it to the person (`openUndecided`, for a chat that was in a turn or already waits on a card), as after an escalation, so every app shows it and, like any new card, it replaces the earlier open ones; the resumed agent is told it is still open (`decidingrestart.test.ts`).
 
+The post-turn card nudge checks `hasOpenCard`, not `openAsks`: a visible, unanswered Dreamshift proposal (such as the Server Security choice) already gives the person a card to act on, but the agent's own answer and close paths must still leave that proposal alone (`judge.test.ts`, #5194).
+
 Claude Code's own usage limit is a message with an `error`. Without one, the same words ("Stripe says usage limit reached") are the agent's answer: it shows in the chat and the account stays in use. The same holds for a failed Claude sign-in (`claudeLoginFailed`): "Not logged in to GitHub here" without an `error` is an answer. Test: `questionturn.test.ts`. When a Claude turn ends at a usage limit, a failed sign-in, or a multiplayer server account problem with no unread message, the runner stops the session's background tasks so the session closes and the stop is handled at once (`sendnow.test.ts`).
 
 A turn that ends without an error is at a limit only when the agent says so on its last line, with its own mark (`limitNote`/`limitMarkOf` in `server/fallback.ts`, an ACP agent's `limitMark` in `server/acpagents.ts`); otherwise a quota in its text is its answer. Tests: `fallback.test.ts`.

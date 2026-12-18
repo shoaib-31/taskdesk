@@ -94,7 +94,8 @@ fs.writeFileSync(path.join(data, 'people.json'), JSON.stringify({ people: [perso
 fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ name: 'Server' }));
 
 const store = await import('./store.ts');
-const { send, stop, isRunning, tick } = await import('./runner.ts');
+const { send, stop, isRunning, tick, orchestrate } = await import('./runner.ts');
+const { proposeGuardMode } = await import('./securityguard.ts');
 const { unitForTask } = await import('./runas.ts');
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -189,6 +190,22 @@ test('A plain reply that waits for a decision: the agent is sent back once to pu
   const notes = store.getEvents(task.id).filter((e) => e.kind === 'orchestrator').map((e) => (e as { action: string }).action);
   assert.deepEqual(notes, ['continue', 'escalate']);
   assert.equal(store.getTask(task.id)!.pending, 'reply');
+});
+
+test('an open Server Security proposal suppresses a duplicate card nudge (#5194)', async () => {
+  fs.writeFileSync(path.join(log, 'judge-mode'), 'card');
+  const task = newTask();
+  proposeGuardMode(task.id);
+  const card = store.getEvents(task.id).find((e) => e.kind === 'ask' && e.proposal?.kind === 'security-mode');
+  assert.ok(card, 'Dreamshift put up the real proposal');
+
+  assert.equal(await orchestrate(task.id, 'stop'), null, 'no follow-up asking the agent to make another card');
+  const stillOpen = store.getEvents(task.id).find((e) => e.id === card.id);
+  assert.ok(stillOpen?.kind === 'ask' && !stillOpen.answered, 'the proposal still waits for the person');
+  assert.ok(store.getEvents(task.id).some((e) => e.kind === 'orchestrator' && e.action === 'escalate' && e.reason === 'Sam decides.'));
+
+  store.patchEvent(task.id, card.id, { answered: true });
+  assert.match((await orchestrate(task.id, 'stop')) ?? '', /waits for Sam/, 'a past proposal does not suppress a new nudge');
 });
 
 test('In the messenger chat a plain question is the message: no card nudge (it would send the question twice)', async () => {
